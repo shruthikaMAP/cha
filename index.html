@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>INGRES AI Database Chatbot</title>
+  <style>
+    body { margin:0; font-family:Arial, sans-serif;
+      background:linear-gradient(135deg,#43cea2,#185a9d);
+      height:100vh; display:flex; justify-content:center; align-items:center; }
+    .chat-container { background:#fff; width:460px; height:680px;
+      border-radius:20px; box-shadow:0px 4px 20px rgba(0,0,0,0.3);
+      display:flex; flex-direction:column; overflow:hidden; }
+    .chat-header { background:#185a9d; color:#fff; padding:15px;
+      text-align:center; font-size:20px; font-weight:bold;
+      display:flex; justify-content:center; align-items:center; gap:10px; }
+    #chat-box { flex:1; padding:15px; overflow-y:auto; background:#f8f9fb; }
+    .msg { margin:8px 0; padding:10px; border-radius:10px; max-width:80%;
+      word-wrap:break-word; display:flex; align-items:flex-start; gap:8px; }
+    .msg span.icon { font-size:20px; }
+    .user-msg { background:#185a9d; color:#fff; margin-left:auto; border-bottom-right-radius:0; }
+    .bot-msg { background:#ececec; color:#333; margin-right:auto; border-bottom-left-radius:0; }
+    .db-table { background:#fff; border:1px solid #ccc; border-radius:8px;
+      padding:8px; margin-top:5px; font-size:13px; overflow-x:auto; }
+    .input-box { display:flex; border-top:1px solid #ccc; }
+    .input-box input { flex:1; padding:12px; border:none; outline:none; }
+    .input-box button { background:#185a9d; color:#fff; border:none; padding:12px 15px;
+      cursor:pointer; transition:0.3s; }
+    .input-box button:hover { background:#0f3e70; }
+  </style>
+</head>
+<body>
+  <div class="chat-container">
+    <div class="chat-header">🗂️ INGRES AI Database Assistant 🤖</div>
+    <div id="chat-box"></div>
+    <div class="input-box">
+      <input type="text" id="userInput" placeholder="Type a SQL query (SELECT, INSERT, etc.)...">
+      <button onclick="sendMessage()">Send</button>
+      <button onclick="startVoiceInput()">🎤</button>
+    </div>
+  </div>
+
+  <script>
+    async function sendMessage() {
+      let input = document.getElementById("userInput").value.trim();
+      if (!input) return;
+
+      let chatBox = document.getElementById("chat-box");
+      chatBox.innerHTML += `<div class="msg user-msg"><span class="icon">👩</span> ${input}</div>`;
+      document.getElementById("userInput").value = "";
+
+      try {
+        // Send query to backend
+        let res = await fetch("http://localhost:5000/query", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: input })
+        });
+        let data = await res.json();
+
+        let reply = "";
+        if (data.error) {
+          reply = "⚠️ Error: " + data.error;
+        } else if (data.rows) {
+          // Show result table
+          reply = "🗂️ Query Result:<div class='db-table'><table border='1' cellspacing='0' cellpadding='4'><tr>";
+          Object.keys(data.rows[0] || {}).forEach(col => reply += `<th>${col}</th>`);
+          reply += "</tr>";
+          data.rows.forEach(row => {
+            reply += "<tr>";
+            Object.values(row).forEach(val => reply += `<td>${val}</td>`);
+            reply += "</tr>";
+          });
+          reply += "</table></div>";
+        } else {
+          reply = "✅ " + data.message;
+        }
+
+        chatBox.innerHTML += `<div class="msg bot-msg"><span class="icon">🤖</span> ${reply}</div>`;
+        chatBox.scrollTop = chatBox.scrollHeight;
+        speak(stripHTML(reply));
+      } catch (err) {
+        chatBox.innerHTML += `<div class="msg bot-msg"><span class="icon">🤖</span> ⚠️ Server not reachable</div>`;
+      }
+    }
+
+    // Voice input
+    function startVoiceInput() {
+      if (!('webkitSpeechRecognition' in window)) {
+        alert("Speech recognition not supported in this browser.");
+        return;
+      }
+      let recognition = new webkitSpeechRecognition();
+      recognition.lang = "en-US";
+      recognition.start();
+      recognition.onresult = function(event) {
+        let text = event.results[0][0].transcript;
+        document.getElementById("userInput").value = text;
+        sendMessage();
+      };
+    }
+
+    // Voice output
+    function speak(text) {
+      let speech = new SpeechSynthesisUtterance(text);
+      speech.lang = "en-US";
+      window.speechSynthesis.speak(speech);
+    }
+    function stripHTML(str) {
+      return str.replace(/<[^>]*>?/gm, '');
+    }
+  </script>
+</body>
+</html>
